@@ -1,0 +1,15 @@
+PS-only baseline, MicroZed 7Z020, Cortex-A9, caches ON, -O2, TFLM reference kernels, 100 images, avg per inference
+(Global timer, assumed CPU/2 = 333.33 MHz; Vitis 2025.2 bare-metal; measured 2026-12-06)
+Accuracy: 89 / 100   (identical to PC build)
+Avg Invoke: 98674.2 us (10.1 inf/s)
+L00 QUANTIZE           4.5 us
+L01 CONV_2D         3863.3 us
+L02 DEPTHWISE_CONV_2D 2981.9 us
+L03 CONV_2D        79785.4 us   <- 80.9% of time, 83.9% of MACs -> accelerate this
+L04 DEPTHWISE_CONV_2D 1491.5 us
+L05 CONV_2D        10028.0 us
+L06 MEAN             480.7 us
+L07 FULLY_CONNECTED   21.6 us
+L08 SOFTMAX           14.4 us
+L09 DEQUANTIZE         1.3 us
+(PC reference run: 5.4 ms/inference, same accuracy.)

@@ -1,0 +1,161 @@
+{
+ "L1": {
+  "kind": "conv",
+  "w_shape": [
+   16,
+   3,
+   3,
+   1
+  ],
+  "stride": 2,
+  "same_pad": true,
+  "in_offset": 1,
+  "out_offset": -128,
+  "clamp": [
+   -128,
+   127
+  ],
+  "mult_range": [
+   1119389762,
+   2101360053
+  ],
+  "shift_range": [
+   -11,
+   -8
+  ],
+  "bias_absmax": 250517,
+  "acc_absmax_100imgs": 315896,
+  "acc_bits_needed": 20
+ },
+ "L2": {
+  "kind": "depthwise",
+  "w_shape": [
+   16,
+   3,
+   3
+  ],
+  "stride": 1,
+  "same_pad": true,
+  "in_offset": 128,
+  "out_offset": -128,
+  "clamp": [
+   -128,
+   127
+  ],
+  "mult_range": [
+   1107093687,
+   2134663052
+  ],
+  "shift_range": [
+   -9,
+   -5
+  ],
+  "bias_absmax": 50192,
+  "acc_absmax_100imgs": 104211,
+  "acc_bits_needed": 18
+ },
+ "L3": {
+  "kind": "conv",
+  "w_shape": [
+   32,
+   3,
+   3,
+   16
+  ],
+  "stride": 1,
+  "same_pad": true,
+  "in_offset": 128,
+  "out_offset": -128,
+  "clamp": [
+   -128,
+   127
+  ],
+  "mult_range": [
+   1085438558,
+   2008859451
+  ],
+  "shift_range": [
+   -10,
+   -6
+  ],
+  "bias_absmax": 23941,
+  "acc_absmax_100imgs": 55104,
+  "acc_bits_needed": 17
+ },
+ "L4": {
+  "kind": "depthwise",
+  "w_shape": [
+   32,
+   3,
+   3
+  ],
+  "stride": 2,
+  "same_pad": true,
+  "in_offset": 128,
+  "out_offset": -128,
+  "clamp": [
+   -128,
+   127
+  ],
+  "mult_range": [
+   1102942667,
+   2087839187
+  ],
+  "shift_range": [
+   -8,
+   -3
+  ],
+  "bias_absmax": 31312,
+  "acc_absmax_100imgs": 63043,
+  "acc_bits_needed": 17
+ },
+ "L5": {
+  "kind": "conv",
+  "w_shape": [
+   64,
+   1,
+   1,
+   32
+  ],
+  "stride": 1,
+  "same_pad": false,
+  "in_offset": 128,
+  "out_offset": -128,
+  "clamp": [
+   -128,
+   127
+  ],
+  "mult_range": [
+   1077254579,
+   2137500270
+  ],
+  "shift_range": [
+   -7,
+   -5
+  ],
+  "bias_absmax": 25403,
+  "acc_absmax_100imgs": 45066,
+  "acc_bits_needed": 17
+ },
+ "L6": {
+  "kind": "mean7x7+fc",
+  "mean_input_zp": -128,
+  "mean_output_zp": -128,
+  "mean_mult_adjusted": 1131728282,
+  "mean_shift_adjusted": -1,
+  "mean_num_elements": 49,
+  "fc_weight_shape": [
+   36,
+   64
+  ],
+  "fc_input_zp": -128,
+  "fc_output_zp": 100,
+  "fc_mult": 1446890651,
+  "fc_shift": -8,
+  "clamp": [
+   -128,
+   127
+  ],
+  "note": "mean: s=sum(x)-zp*49; q=MBQM(s,mult_adj,shift_adj)+out_zp ; fc: acc=sum(w*(x-zp))+bias; q=MBQM(acc,fc_mult,fc_shift)+fc_out_zp"
+ }
+}
