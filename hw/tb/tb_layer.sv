@@ -11,8 +11,8 @@ module tb_layer;
 
     reg [7:0] mem_in  [0:8191];
     reg [7:0] mem_exp [0:8191];
-    reg [1023:0] in_file, out_file;
-    integer nin, nout, gaps, loopback;
+    string in_file, out_file;
+    integer nin, nout, gaps, loopback, bp;
 
     reg  [7:0] s_tdata;  reg s_tvalid;  wire s_tready;  reg s_tlast;
     wire [7:0] m_tdata;  wire m_tvalid; reg  m_tready;  wire m_tlast;
@@ -30,6 +30,7 @@ module tb_layer;
         if (!$value$plusargs("nin=%d", nin))   nin = 784;
         if (!$value$plusargs("nout=%d", nout)) nout = 3136;
         if (!$value$plusargs("gaps=%d", gaps)) gaps = 1;            // 1 = random gaps on input
+        if (!$value$plusargs("bp=%d", bp)) bp = 1;             // 0 = output always ready, 1 = random back-pressure
         if (!$value$plusargs("loopback=%d", loopback)) loopback = 0; // 1 = expect output == input (stub test)
         $readmemh(in_file, mem_in);
         if (loopback) begin nout = nin; for (i = 0; i < nin; i = i + 1) mem_exp[i] = mem_in[i]; end
@@ -60,7 +61,7 @@ module tb_layer;
         wait (rstn);
         forever begin
             @(posedge clk); #1;
-            m_tready = (($random & 3) != 0);
+            m_tready = bp ? (($random & 3) != 0) : 1'b1;
         end
     end
     always @(posedge clk) if (rstn) begin

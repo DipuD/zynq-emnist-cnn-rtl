@@ -11,3 +11,5 @@ sw/vitis_ws/
 __pycache__/
 # keep the XSA out of git by default (rebuild with hw/scripts/build_hw.bat); remove next line to share a prebuilt one
 hw/output/*.xsa
+_to_delete/
+hw/dfx_runtime.txt

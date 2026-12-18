@@ -1,0 +1,15 @@
+# PS-only (ARM Cortex-A9 @ 666 MHz), PL_MASK=0x00, built from this repo, MicroZed 7Z020, 17 Dec 2026
+=== DNN benchmark (Cortex-A9 + PL layers) PL_MASK=0x00 PL_VERIFY=1 ===
+Accuracy: 89 / 100
+Avg Invoke: 98391.9 us  (10.2 inf/s)
+Per-layer average (us):
+  L00 QUANTIZE                     4.2 us
+  L01 CONV_2D                   3860.1 us
+  L02 DEPTHWISE_CONV_2D         2982.4 us
+  L03 CONV_2D                  79453.2 us
+  L04 DEPTHWISE_CONV_2D         1491.6 us
+  L05 CONV_2D                  10081.5 us
+  L06 MEAN                       480.0 us
+  L07 FULLY_CONNECTED             21.6 us
+  L08 SOFTMAX                     14.3 us
+  L09 DEQUANTIZE                   1.3 us

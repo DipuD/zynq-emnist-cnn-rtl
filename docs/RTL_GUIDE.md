@@ -43,3 +43,15 @@ Prints `PASS ... latency ~X cycles` or the first mismatching bytes.
 - Slot 3 is 84% of the MACs and 81% of the time: 144 MACs/cycle (3x3x16) gives one output channel per cycle.
 - If the 8-bit stream is the bottleneck, widen it in `build_hw.tcl` and all slot ports together (coordinate with the teammate).
 - Chaining slots directly without DDR is a later step in `layer_router.v`.
+
+## 7. Reference implementation: slot 3 (`layer3_conv.v` + generated `layer3_rom.v`)
+Read it as a template. Structure: input bytes -> 16-byte pixel words in a small RAM -> window fetch for the NEXT pixel (overlaps with
+compute) -> 144 parallel multipliers (one output channel per clock) -> pipelined adder tree -> bias -> gemmlowp requantisation
+(`(acc*mult + 2^30) >>> 31`, rounding right shift, offset, clamp) -> credit-based output FIFO.
+* **Parameters are Verilog constants, not files.** `python model/make_wrows.py 3` generates `hw/rtl/layers/layer3_rom.v` (weights, bias,
+  multiplier, shift) from `hw/mem/L3_*.hex`. Do NOT use `$readmemh` in a layer: Vivado synthesises each slot in an out-of-context run that does
+  not find the hex files, it only prints a CRITICAL WARNING ("could not open $readmem data file") and builds an all-zero ROM.
+  (We lost one build to this. After every build grep the synth log for `Synth 8-4445`.)
+* Simulation without Vivado: `pip install verilator`, then `hw/scripts/sim_verilator.sh 3 0` (needs bash; options `+bp=0 +gaps=0` for the ideal latency).
+* Clear the slot's bit in `PL_LOOPBACK_TEST_MASK` (sw/app_src/pl_config.h) once a slot has real RTL.
+* `build_hw.tcl` copies the new bitstream into the Vitis run configuration, otherwise Run keeps programming the old FPGA design.

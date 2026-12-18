@@ -140,6 +140,20 @@ puts "== Worst negative slack: $wns ns =="
 
 write_hw_platform -fixed -include_bit -force [file join $out_dir $proj_name.xsa]
 
+# ---- keep the Vitis run configuration in sync: it programs the FPGA from its own copy of the bitstream ----
+set bitf [glob -nocomplain [file join [get_property DIRECTORY [get_runs impl_1]] *.bit]]
+if {$bitf ne ""} {
+    file copy -force [lindex $bitf 0] [file join $out_dir $proj_name.bit]
+    foreach d [list [file join $repo_dir sw vitis_ws dnn_bench _ide bitstream] \
+                    [file join $repo_dir sw vitis_ws dnn_platform export dnn_platform hw]] {
+        if {[file isdirectory $d]} {
+            if {[catch {file copy -force [file join $out_dir $proj_name.bit] [file join $d $proj_name.bit]} e]} {
+                puts "WARNING: could not update $d ($e)"
+            } else { puts "bitstream copied to $d" }
+        }
+    }
+}
+
 # ---- export register addresses for the C code ----
 if {[catch {
     open_bd_design [get_files design_1.bd]
