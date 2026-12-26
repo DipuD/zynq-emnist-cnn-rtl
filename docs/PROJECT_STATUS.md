@@ -39,6 +39,16 @@ Order: **3, 5, 1, 2, 4, 6**. Rough DSP plan for a streaming pipeline of ~6,300 c
 4. **Algorithms that give the same bit-exact output with fewer multiplications** (two MACs per DSP48E1 by packing, Winograd F(2x2,3x3) for the 3x3 convs, ...), each measured on its own: DSPs freed, timing, speedup.
 Git: tag the state after every step (`v1-raw-all-layers`, `v2-chained`, `v3-16bit`, `v4-algo`), save reports and serial output in `measurements/`.
 
+### Progress on the story (updated 27 Dec)
+| Step | State | Result (100 images, 89/100 correct) |
+|---|---|---|
+| PS only | done | 98.4 ms, 10.2 inf/s |
+| 1. Raw RTL, every layer its own DMA call (`v2-all-layers`) | **done, byte-exact on the board** | 515 us, 1,940 inf/s, 210 of 220 DSP (no DSP wall at this throughput) |
+| 2. Chain the layers inside the PL (`v3-chain`, `PL_CHAIN 1`) | **done, byte-exact on the board** | 130.5 us, 7,661 inf/s (754x), PL latency 10,003 cycles |
+| 2b. Overlap images (software pipelining, several DMA transfers in flight) | open | PL could do one image every 6,650 cycles (66.5 us) = ~15,000 inf/s |
+| 3. 16-bit stream, hit the DSP wall | open | needs ~2x MACs per layer -> more than 220 DSP |
+| 4. Algorithms (2 MACs per DSP, Winograd), bit exact | open | free DSPs, fit the 16-bit design |
+
 ## 4. How a layer is integrated (nothing else has to change)
 ```
 DDR --DMA--> layer_router --sel--> [layerN_*.v]  --> layer_router --DMA--> DDR

@@ -10,6 +10,6 @@ TFLMRegistration Mean();
 TFLMRegistration FullyConnected();
 
 struct Stats { uint32_t calls; uint32_t mismatched_bytes; uint32_t mismatched_calls; uint32_t last_cycles; uint64_t sum_cycles; int last_err; };
-extern Stats g_stats[6];
+extern Stats g_stats[7];                      // 0..5 = slots, 6 = chain
 void print_summary();
 }

@@ -3,7 +3,7 @@
 Course 1DT109. The int8 `st_emnist_cnn` (28x28 input, 36 classes) runs with tflite-micro on the ARM.
 Each convolution/FC layer can be **replaced by a hand-written Verilog module in the PL** without touching
 anything else. Slots without RTL are empty loopback stubs and the ARM keeps computing those layers.
-**Status: ALL six slots are implemented in RTL and verified byte-exact on the board (v2-all-layers): 515 us per image, 1,940 inferences/s, 191x faster than the ARM only.** Next: chain the layers inside the PL (no DDR round trip between layers), then a wider stream and algorithms (see docs/PROJECT_STATUS.md).
+**Status: the whole network runs in the PL as ONE chained DMA transfer per image (v3-chain): 130.5 us per image, 7,661 inferences/s, 754x faster than the ARM only, byte-exact on the board.** All six layers are RTL (v2-all-layers: 515 us when every layer is its own DMA call). Next: overlap images (software pipelining), then a wider stream and algorithms (see docs/PROJECT_STATUS.md).
 
     DDR --AXI DMA (8-bit stream)--> layer_router --> [ slot 1..6 ] --> layer_router --AXI DMA--> DDR
                                         ^ sel (AXI GPIO)             cycles counter -> AXI GPIO
@@ -16,7 +16,8 @@ anything else. Slots without RTL are empty loopback stubs and the ARM keeps comp
 | Conv3 in the PL (RTL) | 19.0 ms | 52.6 | 5.2x | 89/100 | 121.9 us (PL compute 65.6 us = 6,557 cycles, rest is DMA/cache overhead) | 146 DSP (66%), 8.7k LUT (16%), 9.4k FF (9%), 2 BRAM, WNS +0.06 ns |
 | Conv3 + Conv5 in the PL | 9.04 ms | 110.6 | 10.9x | 89/100 | 121.9 us | 180 DSP (82%), 9.8k LUT (18%), 9.9k FF (9%), 2 BRAM, WNS +1.03 ns |
 | Conv1 + Conv3 + Conv5 in the PL (all convs) | 5.24 ms | 190.7 | 18.8x | 89/100 | 121.8 us | 191 DSP (87%), 10.5k LUT (20%), 10.4k FF (10%), 2 BRAM, WNS +1.20 ns |
-| **ALL 6 layers in the PL (raw RTL)** | **0.516 ms** | **1,940** | **191x** | 89/100 | 121.6 us | **210 DSP (95%), 15.6k LUT (29%), 19.3k FF (18%), 3 BRAM, WNS +0.52 ns** |
+| ALL 6 layers in the PL (raw RTL) | 0.516 ms | 1,940 | 191x | 89/100 | 121.6 us | 210 DSP (95%), 15.6k LUT (29%), 19.3k FF (18%), 3 BRAM, WNS +0.52 ns |
+| **CHAIN: all 6 layers connected inside the PL, 1 DMA call per image** | **0.1305 ms** | **7,661** | **754x** | 89/100 | - | **210 DSP (95%), 15.7k LUT (29%), 19.3k FF (18%), 3 BRAM, WNS +0.31 ns** |
 
 Per-layer time (us), ARM only -> with RTL layers (PL cycles at 100 MHz):
 
@@ -32,8 +33,8 @@ Per-layer time (us), ARM only -> with RTL layers (PL cycles at 100 MHz):
 | Softmax / Dequant | 15.6 | 15.6 | 15.6 | 15.6 | 15.6 | (ARM) | | |
 | **Total** | **98,392** | **19,010** | **9,042** | **5,243** | **516** | 28,787 | 288 us | ~210 us |
 
-Raw serial outputs: `measurements/ps_only_baseline_repo_build.txt`, `measurements/layer3_rtl.txt`, `layer3_5_rtl.txt`, `layer1_3_5_rtl.txt`, `all_layers_rtl.txt`.
-Remaining time per image (516 us): about 288 us PL compute (6 layers, 100 MHz), about 210 us DMA/cache overhead of the 6 separate calls, 20 us ARM (quantize, softmax, dequant).
+Raw serial outputs: `measurements/ps_only_baseline_repo_build.txt`, `measurements/layer3_rtl.txt`, `layer3_5_rtl.txt`, `layer1_3_5_rtl.txt`, `all_layers_rtl.txt`, `chain_rtl.txt`.
+Chain mode (v3): one image = 130.5 us = 108.7 us PL call (100 us PL chain latency = 10,003 cycles, 8.7 us DMA/cache) + 3.7 us quantize + 14.1 us softmax + 1.3 us dequantize (ARM). In simulation a new image leaves the chain every 6,650 cycles (66.5 us) when images overlap, so the PL alone could do about 15,000 images/s; the ARM part (about 19 us) and the DMA handling would be the next limits.
 
 ## Layer slots (one file each, one person per file => no merge conflicts)
 

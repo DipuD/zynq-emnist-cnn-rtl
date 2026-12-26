@@ -1,10 +1,13 @@
 `timescale 1ns / 1ps
 // Routes the single DMA stream to one of N layer slots (chosen by `sel`) and merges the slot
 // outputs back into the single DMA return stream.  Also counts PL cycles per transfer.
+// `sel` picks the slot that receives the input stream, `sel_o` the slot whose output goes to the DMA
+// (normally equal; in CHAIN mode, see pl_layers.v, sel = first layer and sel_o = last layer).
 module layer_router #(parameter N = 6) (
     input  wire               clk,
     input  wire               rstn,
     input  wire [7:0]         sel,
+    input  wire [7:0]         sel_o,
     // from DMA MM2S
     input  wire [7:0]         s_tdata,
     input  wire               s_tvalid,
@@ -29,27 +32,29 @@ module layer_router #(parameter N = 6) (
     output reg  [31:0]        cycles
 );
     wire [N-1:0] hit;
+    wire [N-1:0] hit_o;
     genvar i;
     generate
         for (i = 0; i < N; i = i + 1) begin : g
             assign hit[i]            = (sel == i);
+            assign hit_o[i]          = (sel_o == i);
             assign m_tdata[i*8 +: 8] = s_tdata;
             assign m_tvalid[i]       = s_tvalid & hit[i];
             assign m_tlast[i]        = s_tlast;
-            assign r_tready[i]       = o_tready & hit[i];
+            assign r_tready[i]       = o_tready & hit_o[i];
         end
     endgenerate
 
     assign s_tready = |(m_tready & hit);
-    assign o_tvalid = |(r_tvalid & hit);
-    assign o_tlast  = |(r_tlast  & hit);
+    assign o_tvalid = |(r_tvalid & hit_o);
+    assign o_tlast  = |(r_tlast  & hit_o);
 
     reg [7:0] od;
     integer k;
     always @* begin
         od = 8'd0;
         for (k = 0; k < N; k = k + 1)
-            if (hit[k]) od = r_tdata[k*8 +: 8];
+            if (hit_o[k]) od = r_tdata[k*8 +: 8];
     end
     assign o_tdata = od;
 

@@ -72,7 +72,7 @@ int main(void) {
   Xil_Out32(GTC_BASE + 8, Xil_In32(GTC_BASE + 8) | 1u);   // enable global timer
   Xil_DCacheEnable();
   Xil_ICacheEnable();
-  printf("\r\n=== DNN benchmark (Cortex-A9 + PL layers) PL_MASK=0x%02X PL_VERIFY=%d ===\r\n", PL_MASK, PL_VERIFY);
+  printf("\r\n=== DNN benchmark (Cortex-A9 + PL layers) PL_CHAIN=%d PL_MASK=0x%02X PL_VERIFY=%d ===\r\n", PL_CHAIN, PL_MASK, PL_VERIFY);
   printf("timer ticks/s = %lu\r\n", (unsigned long)(COUNTS_PER_SECOND));
   if (!pl::init()) { printf("PL DMA init failed: %s\r\n", pl::last_error()); return 1; }
   loopback_test();

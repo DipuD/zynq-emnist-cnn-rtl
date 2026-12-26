@@ -37,7 +37,7 @@ bool init() { return reset_channels(); }
 const char* last_error() { return g_err; }
 
 int run(int slot, const int8_t* in, size_t in_len, int8_t* out, size_t out_len, uint32_t* pl_cycles) {
-  if (slot < 0 || slot >= kSlots) { g_err = "bad slot"; return -1; }
+  if (slot < 0 || slot > kChain) { g_err = "bad slot"; return -1; }
   if (in_len > kBuf || out_len > kBuf) { g_err = "tensor too large for DMA buffer"; return -2; }
   Xil_Out32(PL_GPIO_BASE + GPIO_SEL, (uint32_t)slot);
 

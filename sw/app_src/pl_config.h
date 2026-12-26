@@ -5,6 +5,13 @@
 // ============================================================================
 #pragma once
 
+// 1 = CHAIN mode: the whole network (Conv1 ... Mean+FC) runs inside the PL, layers connected directly with AXI-Stream.
+//     ONE DMA transfer per image (784 bytes in, 36 bytes out).  PL_MASK is ignored in this mode.
+// 0 = every layer in PL_MASK is its own DMA round trip through DDR (slot mode).
+#ifndef PL_CHAIN
+#define PL_CHAIN 1
+#endif
+
 // Bit k = 1  ->  the layer of slot k is computed by the PL (via DMA) instead of the ARM.
 //   e.g. 0x04 = only Conv3 in PL,  0x14 = Conv3 + Conv5.   0x00 = everything on the ARM (baseline).
 #ifndef PL_MASK

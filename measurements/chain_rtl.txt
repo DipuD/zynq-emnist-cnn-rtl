@@ -1,0 +1,9 @@
+=== DNN benchmark (Cortex-A9 + PL layers) PL_CHAIN=1 PL_VERIFY=0 ===
+CHAIN mode: Conv1 -> DW2 -> Conv3 -> DW4 -> Conv5 -> Mean+FC connected directly in the PL, ONE DMA transfer per image
+(784 bytes in, 36 bytes out).
+Build: WNS +0.314 ns, 210 DSP (95.5%), 15655 LUT (29.4%), 19298 FF (18.1%), 3 BRAM (2.1%)
+Byte-exact vs ARM (PL_VERIFY=1 run, 100 images): wrong_bytes=0
+Accuracy: 89 / 100
+Avg Invoke: 130.5 us  (7661.1 inf/s)
+  L00 QUANTIZE 3.7 | L01 CONV_2D (= whole PL chain) 108.7 | L02..L07 0.1-0.3 (skipped, result already in PL) | L08 SOFTMAX 14.1 | L09 DEQUANTIZE 1.3  (us)
+PL cycles: 10003 per image (single image latency through the chain, 100 us); simulation steady state 6650 cycles/image when images overlap
