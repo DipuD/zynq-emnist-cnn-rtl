@@ -1,0 +1,9 @@
+=== DNN benchmark (Cortex-A9 + PL layers) PL_MASK=0x3F PL_VERIFY=0 ===
+ALL six slots in the PL (raw RTL, each layer is a separate DMA call through DDR).
+Build: WNS +0.522 ns, 210 DSP (95.5%), 15616 LUT (29.4%), 19301 FF (18.1%), 3 BRAM (2.1%)
+Byte-exact vs ARM (PL_VERIFY=1 run, 100 images): wrong_bytes=0 for all six slots
+Accuracy: 89 / 100
+Avg Invoke: 515.5 us  (1939.8 inf/s)
+  L00 QUANTIZE 4.3 | L01 Conv1 60.6 | L02 DW2 70.7 | L03 Conv3 121.6 | L04 DW4 106.0 | L05 Conv5 62.7
+  L06 MEAN(+FC in PL) 72.3 | L07 FC 0.2 | L08 SOFTMAX 14.2 | L09 DEQUANTIZE 1.4   (us)
+PL cycles @100MHz: Conv1 3222, DW2 3420, Conv3 6559, DW4 6843, Conv5 3185, Mean+FC 5558 (sum 28787 = 288 us)

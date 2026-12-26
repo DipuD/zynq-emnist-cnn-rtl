@@ -1,6 +1,7 @@
 """Generate the parameter ROM of a conv layer as a Verilog module (values written into the source, no file lookup).
 
   python make_wrows.py 3            ->  hw/rtl/layers/layer3_rom.v   (module l3_rom)
+  also depthwise layers (2, 4): row c = the 9 weights of channel c, byte k = ky*3+kx
 
 Why not $readmemh: Vivado synthesises the layer in an out-of-context run that does not find the hex files.
 
@@ -11,7 +12,10 @@ import sys, json, os
 here = os.path.dirname(os.path.abspath(__file__)); mem = os.path.join(here, '..', 'hw', 'mem')
 if not os.path.isdir(mem): mem = os.path.join(here, '..', 'mem')
 n = int(sys.argv[1]); info = json.load(open(os.path.join(mem, 'layers.json')))[f'L{n}']
-oc, kh, kw, ic = info['w_shape']; per = kh * kw * ic
+shp = info['w_shape']
+if info['kind'] == 'depthwise': oc, kh, kw = shp; ic = 1      # exported as [C,3,3]: row c = the 9 taps of channel c, tap = ky*3+kx
+else: oc, kh, kw, ic = shp
+per = kh * kw * ic
 w = [int(l, 16) for l in open(os.path.join(mem, f'L{n}_weights.hex')).read().split()]
 assert len(w) == oc * per
 w = [v - 256 if v > 127 else v for v in w]
