@@ -8,7 +8,7 @@
 // Bit k = 1  ->  the layer of slot k is computed by the PL (via DMA) instead of the ARM.
 //   e.g. 0x04 = only Conv3 in PL,  0x14 = Conv3 + Conv5.   0x00 = everything on the ARM (baseline).
 #ifndef PL_MASK
-#define PL_MASK 0x04
+#define PL_MASK 0x15
 #endif
 
 // 1 = debug mode: the ARM kernel ALSO runs, the PL result is compared byte by byte with it and any
@@ -21,7 +21,7 @@
 // Slots that are still the empty loopback stub in the RTL: at start-up the program pushes test bytes
 // through them to check the DMA path.  CLEAR the bit of a slot once you put real RTL in it.
 #ifndef PL_LOOPBACK_TEST_MASK
-#define PL_LOOPBACK_TEST_MASK 0x3B
+#define PL_LOOPBACK_TEST_MASK 0x2A
 #endif
 
 // number of test images used for the benchmark (1..100)

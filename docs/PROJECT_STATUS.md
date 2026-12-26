@@ -32,6 +32,13 @@ Quantize, softmax, dequantize (~20 us) stay on the ARM.
 3. Only if there is still headroom afterwards: pipeline between layers and try the dual-core idea (core 0 = first half, core 1 = second half).
 Order: **3, 5, 1, 2, 4, 6**. Rough DSP plan for a streaming pipeline of ~6,300 cycles per image per stage: L3 144, L5 16, L1 5, L2 5, L4 3, FC 1 (+ ~12 for requantisation) = about 186 of 220. This is theory until we synthesise, and the real numbers go in the final presentation.
 
+## 3b. The story we want to tell (agreed 26 Dec) - keep this order
+1. **Raw RTL first**: every layer implemented as plain direct convolution (parallel MACs, no clever algorithm), each as a separate PL call through DDR (Grade 4). Balance the MAC counts so that every layer needs about 6.3k cycles (= the 1 byte/clock output of Conv3 on the 8-bit stream): Conv3 144, Conv5 16, Conv1 5, Dw2 5, Dw4 3, FC 1 -> about 180 of 220 DSP. Expect that it FITS. Record DSP/LUT/BRAM/timing of every layer.
+2. **Chain the layers inside the PL** (no DDR between layers) -> removes the ~56 us DMA/cache overhead per call.
+3. **Increase throughput: 16-bit stream** (2 bytes/clock). Every layer now has to do twice the work per clock -> roughly 2x the MACs (Conv3 alone ~288) -> **we hit the DSP wall** (220).
+4. **Algorithms that give the same bit-exact output with fewer multiplications** (two MACs per DSP48E1 by packing, Winograd F(2x2,3x3) for the 3x3 convs, ...), each measured on its own: DSPs freed, timing, speedup.
+Git: tag the state after every step (`v1-raw-all-layers`, `v2-chained`, `v3-16bit`, `v4-algo`), save reports and serial output in `measurements/`.
+
 ## 4. How a layer is integrated (nothing else has to change)
 ```
 DDR --DMA--> layer_router --sel--> [layerN_*.v]  --> layer_router --DMA--> DDR

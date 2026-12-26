@@ -1,0 +1,7 @@
+=== DNN benchmark (Cortex-A9 + PL layers) PL_MASK=0x15 PL_VERIFY=0 ===
+Conv1 + Conv3 + Conv5 in PL (raw RTL). Build: WNS +1.202 ns, 191 DSP (86.8%), 10544 LUT (19.8%), 10382 FF (9.8%), 2 BRAM
+Byte-exact vs ARM (PL_VERIFY=1 run, 100 images): wrong_bytes=0 for Conv1, Conv3, Conv5
+Accuracy: 89 / 100
+Avg Invoke: 5242.5 us  (190.7 inf/s)
+  L00 QUANTIZE 3.7 | L01 Conv1 60.9 (PL, 3222 cyc) | L02 DW2 2982.5 (ARM) | L03 Conv3 121.8 (PL, 6559 cyc)
+  L04 DW4 1491.6 (ARM) | L05 Conv5 62.9 (PL, 3185 cyc) | L06 MEAN 480.2 | L07 FC 21.7 | L08 SOFTMAX 14.2 | L09 DEQ 1.4

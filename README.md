@@ -3,7 +3,7 @@
 Course 1DT109. The int8 `st_emnist_cnn` (28x28 input, 36 classes) runs with tflite-micro on the ARM.
 Each convolution/FC layer can be **replaced by a hand-written Verilog module in the PL** without touching
 anything else. Slots without RTL are empty loopback stubs and the ARM keeps computing those layers.
-**Status: slot 3 (Conv3, 81% of the ARM time) is implemented and verified on the board; the other slots are open.**
+**Status: all three convolutions (slots 1, 3, 5) are implemented in RTL and verified byte-exact on the board; the depthwise layers (slots 2, 4) and Mean+FC (slot 6) are open.**
 
     DDR --AXI DMA (8-bit stream)--> layer_router --> [ slot 1..6 ] --> layer_router --AXI DMA--> DDR
                                         ^ sel (AXI GPIO)             cycles counter -> AXI GPIO
@@ -13,34 +13,36 @@ anything else. Slots without RTL are empty loopback stubs and the ARM keeps comp
 | Configuration | Time / image | Images/s | Speedup | Accuracy | Conv3 time | PL resources |
 |---|---|---|---|---|---|---|
 | PS only (ARM Cortex-A9, tflite-micro) | 98.4 ms | 10.2 | 1.0x | 89/100 | 79,453 us | - |
-| **Conv3 in the PL (RTL)** | **19.0 ms** | **52.6** | **5.2x** | 89/100 | **121.9 us** (PL compute 65.6 us = 6,557 cycles, rest is DMA/cache overhead) | 146 DSP (66%), 8.7k LUT (16%), 9.4k FF (9%), 2 BRAM, WNS +0.06 ns |
+| Conv3 in the PL (RTL) | 19.0 ms | 52.6 | 5.2x | 89/100 | 121.9 us (PL compute 65.6 us = 6,557 cycles, rest is DMA/cache overhead) | 146 DSP (66%), 8.7k LUT (16%), 9.4k FF (9%), 2 BRAM, WNS +0.06 ns |
+| Conv3 + Conv5 in the PL | 9.04 ms | 110.6 | 10.9x | 89/100 | 121.9 us | 180 DSP (82%), 9.8k LUT (18%), 9.9k FF (9%), 2 BRAM, WNS +1.03 ns |
+| **Conv1 + Conv3 + Conv5 in the PL (all convs)** | **5.24 ms** | **190.7** | **18.8x** | 89/100 | 121.8 us | **191 DSP (87%), 10.5k LUT (20%), 10.4k FF (10%), 2 BRAM, WNS +1.20 ns** |
 
-Per-layer time (us), ARM only -> with Conv3 in the PL:
+Per-layer time (us), ARM only -> with RTL layers (PL cycles at 100 MHz):
 
-| Layer | PS only | Conv3 in PL |
-|---|---|---|
-| Quantize | 4.2 | 4.5 |
-| Conv1 3x3 s2 | 3,860 | 3,860 |
-| Depthwise2 | 2,982 | 2,982 |
-| **Conv3 3x3 16->32** | **79,453** | **122** |
-| Depthwise4 | 1,492 | 1,492 |
-| Conv5 1x1 | 10,082 | 10,030 |
-| Mean | 480 | 480 |
-| FC / Softmax / Dequant | 37 | 37 |
-| **Total** | **98,392** | **19,010** |
+| Layer | PS only | Conv3 | Conv3+5 | Conv1+3+5 | PL cycles |
+|---|---|---|---|---|---|
+| Quantize | 4.2 | 4.5 | 4.5 | 3.7 | |
+| **Conv1 3x3 s2 1->16** | 3,860 | 3,860 | 3,859 | **61** | 3,222 |
+| Depthwise2 | 2,982 | 2,982 | 2,983 | 2,983 | |
+| **Conv3 3x3 16->32** | 79,453 | 122 | 122 | **122** | 6,559 |
+| Depthwise4 | 1,492 | 1,492 | 1,492 | 1,492 | |
+| **Conv5 1x1 32->64** | 10,082 | 10,030 | 63 | **63** | 3,185 |
+| Mean | 480 | 480 | 480 | 480 | |
+| FC / Softmax / Dequant | 37 | 37 | 37 | 37 | |
+| **Total** | **98,392** | **19,010** | **9,042** | **5,243** | |
 
-Raw serial outputs: `measurements/ps_only_baseline_repo_build.txt`, `measurements/layer3_rtl.txt`.
-Next layers by remaining time: Conv5 (10.0 ms = 53%), Conv1 (20%), Depthwise2 (16%), Depthwise4 (8%), Mean+FC (2.5%).
+Raw serial outputs: `measurements/ps_only_baseline_repo_build.txt`, `measurements/layer3_rtl.txt`, `layer3_5_rtl.txt`, `layer1_3_5_rtl.txt`.
+Remaining ARM time: Depthwise2 (2.98 ms = 57%), Depthwise4 (1.49 ms = 28%), Mean (0.48 ms = 9%), the rest 1%.
 
 ## Layer slots (one file each, one person per file => no merge conflicts)
 
 | Slot | File (`hw/rtl/layers/`) | Op | In bytes | Out bytes | MACs | ARM time (-> PL) |
 |---|---|---|---|---|---|---|
-| 1 | `layer1_conv.v`   | CONV 3x3 s2, 1->16   | 784  | 3136 | 28,224  | 3.9 ms |
+| 1 | `layer1_conv.v` (**done**) | CONV 3x3 s2, 1->16 | 784 | 3136 | 28,224 | 3.9 ms -> 0.06 ms |
 | 2 | `layer2_dwconv.v` | DEPTHWISE 3x3, 16    | 3136 | 3136 | 28,224  | 3.0 ms |
 | 3 | `layer3_conv.v` (**done**) | CONV 3x3, 16->32 | 3136 | 6272 | 903,168 | 79.5 ms -> 0.12 ms |
 | 4 | `layer4_dwconv.v` | DEPTHWISE 3x3 s2, 32 | 6272 | 1568 | 14,112  | 1.5 ms |
-| 5 | `layer5_conv.v`   | CONV 1x1, 32->64     | 1568 | 3136 | 100,352 | 10.0 ms |
+| 5 | `layer5_conv.v` (**done**) | CONV 1x1, 32->64 | 1568 | 3136 | 100,352 | 10.0 ms -> 0.06 ms |
 | 6 | `layer6_meanfc.v` | MEAN 7x7 + FC 64->36 | 3136 | 36   | 2,304+  | 0.5 ms |
 
 Baseline (PS only): 98.4 ms/image, 89/100 correct (`measurements/`). Softmax and (de)quantize stay on the ARM.

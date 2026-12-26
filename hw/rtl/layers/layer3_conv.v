@@ -28,7 +28,7 @@
 //   output FIFO  : 64 entries, credit based flow control (never overflows, pipeline needs no stall signal)
 //
 //   Throughput: 32 clocks per output pixel = 6272 clocks per image = the 1 byte/clock of the output stream.
-//   Latency   : ~290 clocks until the first output byte (the first 2 image rows must arrive), ~6.6k in total.
+//   Latency   : ~292 clocks until the first output byte (the first 2 image rows must arrive), ~6.6k in total.
 //   DSPs      : 144 (conv MACs) + 2 (requantisation multiplier 25x31 bit split in two 25x17 multiplies).
 //
 // FILES: layer3_conv.v (this) + layer3_rom.v (generated constants, see below). Both must be in the project.
@@ -117,32 +117,50 @@ module layer3_conv (
                   ((kx != 2'd0) || (fx != 4'd0)) && ((kx != 2'd2) || (fx != 4'd13));
     wire [7:0] offs = ((ky == 2'd0) ? 8'hF2 : (ky == 2'd2) ? 8'd14 : 8'd0)     // -14 / +14
                     + ((kx == 2'd0) ? 8'hFF : (kx == 2'd2) ? 8'd1  : 8'd0);    // -1  / +1
-    wire [7:0]   ridx = fbase + offs;
-    wire [127:0] rd   = img[ridx];
-    // stored raw int8; the MAC wants x+128 (unsigned) = flip the sign bit. Padding is 0 in this domain.
-    wire [127:0] rd_x = in_rng ? (rd ^ {16{8'h80}}) : 128'd0;
+    wire [7:0] ridx = fbase + offs;
+
+    // Two register stages between the address logic and Wn (timing: address -> RAM read -> mux was one 10 ns path)
+    //   A: ridx_q / inr_q / fk_q1     B: rd_q (RAM read + sign flip)     C: write into Wn
+    reg         fissue, v1, v2, flast;
+    reg [7:0]   ridx_q;  reg inr_q;  reg [3:0] fk_q1, fk_q2;
+    reg [127:0] rd_q;
+    always @(posedge clk) begin
+        ridx_q <= ridx;  inr_q <= in_rng;  fk_q1 <= fk;
+        // stored raw int8; the MAC wants x+128 (unsigned) = flip the sign bit. Padding is 0 in this domain.
+        rd_q   <= inr_q ? (img[ridx_q] ^ {16{8'h80}}) : 128'd0;
+        fk_q2  <= fk_q1;
+    end
 
     always @(posedge clk) begin
         if (!rstn) begin
-            fbusy <= 1'b0; fk <= 4'd0; fx <= 4'd0; fy <= 4'd0; fbase <= 8'd0;
+            fbusy <= 1'b0; fissue <= 1'b0; v1 <= 1'b0; v2 <= 1'b0; flast <= 1'b0; fk <= 4'd0;
+            fx <= 4'd0; fy <= 4'd0; fbase <= 8'd0;
             wn_valid <= 1'b0; wn_last <= 1'b0; img_done <= 1'b0;
         end else begin
             img_done <= 1'b0;
+            v1 <= fissue;
+            v2 <= v1;
             if (load_w) wn_valid <= 1'b0;
             if (!fbusy) begin
-                if (!wn_valid && data_ok) begin fbusy <= 1'b1; fk <= 4'd0; end
-            end else begin
-                Wn[fk*128 +: 128] <= rd_x;
+                if (!wn_valid && data_ok) begin fbusy <= 1'b1; fissue <= 1'b1; fk <= 4'd0; end
+            end else if (fissue) begin
                 if (fk == 4'd8) begin
-                    fbusy <= 1'b0; wn_valid <= 1'b1; wn_last <= (fbase == NPIX - 1);
+                    fissue <= 1'b0; flast <= (fbase == NPIX - 1);
                     if (fbase == NPIX - 1) begin
-                        fbase <= 8'd0; fx <= 4'd0; fy <= 4'd0; img_done <= 1'b1;
+                        fbase <= 8'd0; fx <= 4'd0; fy <= 4'd0;
                     end else begin
                         fbase <= fbase + 8'd1;
                         if (fx == 4'd13) begin fx <= 4'd0; fy <= fy + 4'd1; end
                         else fx <= fx + 4'd1;
                     end
                 end else fk <= fk + 4'd1;
+            end
+            if (v2) begin
+                Wn[fk_q2*128 +: 128] <= rd_q;
+                if (fk_q2 == 4'd8) begin
+                    fbusy <= 1'b0; wn_valid <= 1'b1; wn_last <= flast;
+                    if (flast) img_done <= 1'b1;
+                end
             end
         end
     end
