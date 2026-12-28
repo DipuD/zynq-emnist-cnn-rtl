@@ -17,7 +17,8 @@ anything else. Slots without RTL are empty loopback stubs and the ARM keeps comp
 | Conv3 + Conv5 in the PL | 9.04 ms | 110.6 | 10.9x | 89/100 | 121.9 us | 180 DSP (82%), 9.8k LUT (18%), 9.9k FF (9%), 2 BRAM, WNS +1.03 ns |
 | Conv1 + Conv3 + Conv5 in the PL (all convs) | 5.24 ms | 190.7 | 18.8x | 89/100 | 121.8 us | 191 DSP (87%), 10.5k LUT (20%), 10.4k FF (10%), 2 BRAM, WNS +1.20 ns |
 | ALL 6 layers in the PL (raw RTL) | 0.516 ms | 1,940 | 191x | 89/100 | 121.6 us | 210 DSP (95%), 15.6k LUT (29%), 19.3k FF (18%), 3 BRAM, WNS +0.52 ns |
-| **CHAIN: all 6 layers connected inside the PL, 1 DMA call per image** | **0.1305 ms** | **7,661** | **754x** | 89/100 | - | **210 DSP (95%), 15.7k LUT (29%), 19.3k FF (18%), 3 BRAM, WNS +0.31 ns** |
+| CHAIN: all 6 layers connected inside the PL, 1 DMA call per image | 0.1305 ms | 7,661 | 754x | 89/100 | - | 210 DSP (95%), 15.7k LUT (29%), 19.3k FF (18%), 3 BRAM, WNS +0.31 ns |
+| **CHAIN + overlapped images (up to 3 images in the PL pipeline, firmware only)** | **0.0671 ms** | **14,902** | **1,466x** | 89/100 | - | same hardware as CHAIN (210 DSP, 95%) |
 
 Per-layer time (us), ARM only -> with RTL layers (PL cycles at 100 MHz):
 

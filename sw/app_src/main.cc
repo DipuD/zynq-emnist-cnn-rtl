@@ -53,6 +53,10 @@ class TickProfiler : public tflite::MicroProfilerInterface {
 static uint8_t tensor_arena[64 * 1024] __attribute__((aligned(16)));
 static TickProfiler profiler;
 static uint64_t sum_ticks[MAX_EVENTS];
+#define DO_PIPE (PL_PIPE && PL_CHAIN && !PL_VERIFY)
+#if DO_PIPE
+static int8_t g_ref[NUM_IMAGES_USED][36];     // results of the normal (one image at a time) pass = reference for the overlapped pass
+#endif
 
 // push test bytes through the slots that are still empty stubs: checks DMA + routing + cycle counter
 static void loopback_test() {
@@ -100,6 +104,9 @@ int main(void) {
     Ticks t0 = now();
     if (interp.Invoke() != kTfLiteOk) { printf("Invoke FAILED (image %d)\r\n", i); return 1; }
     total_ticks += now() - t0;
+#if DO_PIPE
+    memcpy(g_ref[i], plops::last_chain_result(), 36);
+#endif
     n_ev = profiler.n_;
     for (int e = 0; e < n_ev; e++) sum_ticks[e] += profiler.ticks_[e];
 
@@ -115,6 +122,34 @@ int main(void) {
   printf("Per-layer average (us)%s:\r\n", PL_VERIFY && PL_MASK ? "  [PL_VERIFY=1: layer time = ARM + PL, not representative]" : "");
   for (int e = 0; e < n_ev; e++) printf("  L%02d %-22s %9.1f us\r\n", e, profiler.tag_[e], us(sum_ticks[e]) / NUM_IMAGES_USED);
   plops::print_summary();
+
+#if DO_PIPE
+  // ---------------- pass 2: overlapped images (up to PL_PIPE_DEPTH+1 images inside the PL pipeline) ----------------
+  {
+    const int D = PL_PIPE_DEPTH;
+    plops::pipe_begin(D);
+    int correct2 = 0;
+    Ticks t0 = now();
+    for (int i = 0; i < NUM_IMAGES_USED + D; i++) {
+      bool flush = i >= NUM_IMAGES_USED;
+      int img = i - D;                             // the result that this Invoke returns belongs to image i-D
+      if (!flush) memcpy(in->data.data, g_images[i], in->bytes);
+      plops::pipe_next(flush, (img >= 0) ? g_ref[img] : nullptr);
+      if (interp.Invoke() != kTfLiteOk) { printf("Invoke FAILED (pipelined, i=%d)\r\n", i); break; }
+      if (img >= 0) {
+        int best = 0; float bv = -1e9f; int ne = out->bytes / 4;
+        for (int k = 0; k < ne; k++) { float v = out->data.f[k]; if (v > bv) { bv = v; best = k; } }
+        if (best == g_labels[img]) correct2++;
+      }
+    }
+    uint64_t tt = now() - t0;
+    plops::pipe_end();
+    printf("\r\n=== PIPELINED (overlapped images, depth %d) ===\r\n", D);
+    printf("Accuracy: %d / %d\r\n", correct2, NUM_IMAGES_USED);
+    printf("Total for %d images: %.1f us   =>   %.2f us per image  (%.1f inf/s)\r\n", NUM_IMAGES_USED, us(tt), us(tt) / NUM_IMAGES_USED, 1e6 * NUM_IMAGES_USED / us(tt));
+    printf("Result check against the one-at-a-time pass: wrong_bytes=%u  errors=%u\r\n", (unsigned)plops::pipe_wrong_bytes(), (unsigned)plops::pipe_errors());
+  }
+#endif
   printf("=== DONE ===\r\n");
   return 0;
 }

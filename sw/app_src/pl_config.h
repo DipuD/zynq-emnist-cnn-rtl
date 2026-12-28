@@ -12,6 +12,17 @@
 #define PL_CHAIN 1
 #endif
 
+// 1 = after the normal benchmark, run a SECOND pass with overlapped images (needs PL_CHAIN=1, PL_VERIFY=0):
+//     the ARM keeps up to PL_PIPE_DEPTH images in the PL pipeline at once (image k+1 enters layer 1 while image k is
+//     in layer 2 ...).  Results are compared byte by byte with the ones of the first pass.
+#ifndef PL_PIPE
+#define PL_PIPE 1
+#endif
+// images in flight beyond the one being submitted (2 = results of image k are collected when image k+2 is submitted)
+#ifndef PL_PIPE_DEPTH
+#define PL_PIPE_DEPTH 2
+#endif
+
 // Bit k = 1  ->  the layer of slot k is computed by the PL (via DMA) instead of the ARM.
 //   e.g. 0x04 = only Conv3 in PL,  0x14 = Conv3 + Conv5.   0x00 = everything on the ARM (baseline).
 #ifndef PL_MASK

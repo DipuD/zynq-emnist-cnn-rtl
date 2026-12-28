@@ -88,3 +88,7 @@ DDR --DMA--> layer_router --sel--> [layerN_*.v]  --> layer_router --DMA--> DDR
 
 ## 7. Where things are
 See `README.md` for the layout, `docs/VITIS_SETUP.md` for the Vitis project setup, `docs/RTL_GUIDE.md` for the stream contract and arithmetic, `measurements/arm_ps_only_baseline.txt` for the first baseline run.
+
+
+### Update 28 Dec: overlapped images (step 2b)
+Firmware only, same bitstream as v3-chain. 67.1 us per image, 14,902 inf/s, 1,466x vs ARM only, wrong_bytes=0 against the one-at-a-time pass (measurements/chain_pipelined.txt). The PL is now the limit (Conv3 moves 6,272 bytes per image over the 8-bit stream). Next: 16-bit stream.

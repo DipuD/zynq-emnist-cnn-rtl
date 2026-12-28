@@ -16,12 +16,26 @@ size_t nbytes(const TfLiteEvalTensor* t);
 TFLMRegistration g_conv, g_dw, g_mean, g_fc;
 int8_t g_tmp[8192];
 int8_t g_fc_result[64];
-bool g_chain_ready = false;                    // PL_CHAIN: the PL already produced the 36 FC outputs of this image
+bool g_chain_ready = false;
+// pipelined chain mode: several images in the PL at once
+bool g_pipe = false, g_pipe_flush = false;
+int g_pipe_depth = 2, g_pipe_inflight = 0;
+const int8_t* g_pipe_expect = nullptr;
+uint32_t g_pipe_wrong = 0, g_pipe_err = 0;
+                    // PL_CHAIN: the PL already produced the 36 FC outputs of this image
 
 // CHAIN mode: the first conv (its input is the quantised image) sends the image through the whole PL chain;
 // all following layers do nothing (their work is already inside the 36 bytes), FC copies the result.
 // returns true if the layer must be skipped (PL result is used), false if the ARM kernel has to run (VERIFY, error)
 bool chain_start(const TfLiteEvalTensor* in) {
+  if (g_pipe) {                                // overlapped mode: only start the transfer, the result is collected later by FC
+    if (!g_pipe_flush) {
+      int e = pl::pipe_submit(tflite::micro::GetTensorData<int8_t>(in), nbytes(in));
+      if (e) { if (g_pipe_err++ < 3) printf("  [pipe] submit error: %s\r\n", pl::last_error()); }
+      else g_pipe_inflight++;
+    }
+    return true;
+  }
   Stats& s = g_stats[6]; s.calls++;
   uint32_t cyc = 0;
   s.last_err = pl::run(pl::kChain, tflite::micro::GetTensorData<int8_t>(in), nbytes(in), g_fc_result, 36, &cyc);
@@ -90,7 +104,7 @@ TfLiteStatus ConvInvoke(TfLiteContext* ctx, TfLiteNode* node) {
   int slot = slot_conv(in, out);
   if (PL_CHAIN) {
     if (slot == 0) { if (chain_start(in)) return kTfLiteOk; else if (!PL_VERIFY) return kTfLiteError; }
-    else if (g_chain_ready && !PL_VERIFY) return kTfLiteOk;
+    else if ((g_chain_ready || g_pipe) && !PL_VERIFY) return kTfLiteOk;
     return g_conv.invoke(ctx, node);
   }
   if (!enabled(slot)) return g_conv.invoke(ctx, node);
@@ -100,14 +114,14 @@ TfLiteStatus DwInvoke(TfLiteContext* ctx, TfLiteNode* node) {
   const TfLiteEvalTensor* in = tflite::micro::GetEvalInput(ctx, node, 0);
   TfLiteEvalTensor* out = tflite::micro::GetEvalOutput(ctx, node, 0);
   int slot = slot_dw(in);
-  if (PL_CHAIN) { if (g_chain_ready && !PL_VERIFY) return kTfLiteOk; return g_dw.invoke(ctx, node); }
+  if (PL_CHAIN) { if ((g_chain_ready || g_pipe) && !PL_VERIFY) return kTfLiteOk; return g_dw.invoke(ctx, node); }
   if (!enabled(slot)) return g_dw.invoke(ctx, node);
   return run_slot(g_dw, slot, ctx, node, in, out);
 }
 // Slot 5 covers MEAN + FULLY_CONNECTED: the PL receives the MEAN input and returns the FC output.
 bool g_fc_ready = false;
 TfLiteStatus MeanInvoke(TfLiteContext* ctx, TfLiteNode* node) {
-  if (PL_CHAIN) { if (g_chain_ready && !PL_VERIFY) return kTfLiteOk; return g_mean.invoke(ctx, node); }
+  if (PL_CHAIN) { if ((g_chain_ready || g_pipe) && !PL_VERIFY) return kTfLiteOk; return g_mean.invoke(ctx, node); }
   if (!enabled(5)) return g_mean.invoke(ctx, node);
   const TfLiteEvalTensor* in = tflite::micro::GetEvalInput(ctx, node, 0);
   Stats& s = g_stats[5]; s.calls++;
@@ -118,6 +132,20 @@ TfLiteStatus MeanInvoke(TfLiteContext* ctx, TfLiteNode* node) {
   return PL_VERIFY ? g_mean.invoke(ctx, node) : kTfLiteOk;
 }
 TfLiteStatus FcInvoke(TfLiteContext* ctx, TfLiteNode* node) {
+  if (PL_CHAIN && g_pipe) {
+    TfLiteEvalTensor* o = tflite::micro::GetEvalOutput(ctx, node, 0);
+    int8_t* p = tflite::micro::GetTensorData<int8_t>(o);
+    if (g_pipe_inflight > g_pipe_depth || (g_pipe_flush && g_pipe_inflight > 0)) {
+      int e = pl::pipe_collect(g_fc_result, 36);
+      g_pipe_inflight--;
+      if (e) { if (g_pipe_err++ < 3) printf("  [pipe] collect error: %s\r\n", pl::last_error()); memset(p, 0, 36); return kTfLiteOk; }
+      if (g_pipe_expect) for (int i = 0; i < 36; i++) if (g_pipe_expect[i] != g_fc_result[i]) g_pipe_wrong++;
+      memcpy(p, g_fc_result, 36);
+    } else {
+      memset(p, 0, 36);                        // pipeline still filling: no result yet (the caller ignores this output)
+    }
+    return kTfLiteOk;
+  }
   if (PL_CHAIN) {
     if (!g_chain_ready) return g_fc.invoke(ctx, node);
     TfLiteEvalTensor* o = tflite::micro::GetEvalOutput(ctx, node, 0);
@@ -144,6 +172,17 @@ TfLiteStatus FcInvoke(TfLiteContext* ctx, TfLiteNode* node) {
   return kTfLiteOk;
 }
 }  // namespace
+
+const int8_t* last_chain_result() { return g_fc_result; }
+void pipe_begin(int depth) {
+  g_pipe_depth = depth; g_pipe_inflight = 0; g_pipe_wrong = 0; g_pipe_err = 0; g_pipe_flush = false; g_pipe_expect = nullptr;
+  if (!pl::pipe_begin()) { printf("pipe_begin failed: %s\r\n", pl::last_error()); g_pipe_err++; return; }
+  g_pipe = true;
+}
+void pipe_end() { g_pipe = false; pl::pipe_end(); }
+void pipe_next(bool flush, const int8_t* expected36) { g_pipe_flush = flush; g_pipe_expect = expected36; }
+uint32_t pipe_wrong_bytes() { return g_pipe_wrong; }
+uint32_t pipe_errors() { return g_pipe_err; }
 
 TFLMRegistration Conv2D()          { g_conv = tflite::Register_CONV_2D();            TFLMRegistration r = g_conv; r.invoke = ConvInvoke; return r; }
 TFLMRegistration DepthwiseConv2D() { g_dw   = tflite::Register_DEPTHWISE_CONV_2D();  TFLMRegistration r = g_dw;   r.invoke = DwInvoke;   return r; }

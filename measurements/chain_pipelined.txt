@@ -1,0 +1,7 @@
+MicroZed 7Z020, chain mode, PL_VERIFY=0, 100 images, FCLK 100 MHz, 8-bit stream
+Pass 1 (one image at a time): Avg Invoke 130.3 us (7676.9 inf/s), PL cycles 10003, wrong_bytes=0
+Pass 2 (overlapped images, depth 2):
+  Accuracy: 89 / 100
+  Total for 100 images: 6710.3 us => 67.10 us per image (14902.4 inf/s)
+  Result check against pass 1: wrong_bytes=0 errors=0
+Speedup vs ARM-only (98.4 ms/image): ~1466x
