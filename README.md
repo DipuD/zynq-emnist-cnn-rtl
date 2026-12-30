@@ -76,3 +76,19 @@ See `docs/RTL_GUIDE.md`. Short version:
     model/           python bit-exact reference model + exporters
     measurements/    results
     docs/            guides
+
+
+## Step 3 and 4: 16-bit stream, DSP wall, two MACs per DSP (Conv3, synthesis + simulation)
+
+The 8-bit stream moves 1 byte per clock, so Conv3 (6,272 output bytes per image) takes 6,272+ clocks. With a 16-bit stream it must
+produce two output channels per clock. Measured with out-of-context synthesis on the XC7Z020 (220 DSP48E1):
+
+| Conv3 version | Stream | Multipliers asked for | DSP48E1 | LUTs | Latency (sim) |
+|---|---|---|---|---|---|
+| 8-bit (on the board today) | 1 B/clk | 144 + 2 | 146 | | 6,558 cycles |
+| 16-bit raw (`layer3_conv16.v`) | 2 B/clk | 288 + 4 = 292 | **220 (100 %, the wall)** | 13,768 | 3,294 cycles |
+| 16-bit packed (`layer3_conv16p.v`) | 2 B/clk | 144 + 4 | **148 (67 %)** | 9,893 | 3,295 cycles |
+
+* Raw 16-bit: the tool fills all 220 DSPs and builds the other ~72 multipliers from LUTs. The other five layers need ~66 more DSPs, so the full chain cannot be built this way.
+* Packed: both output channels of a pair multiply the same input byte, so one DSP48E1 computes `x*w_even + (x*w_odd)<<16` and the two halves are separated in fabric. Bit exact, same speed, 72 fewer DSPs.
+* Files: `measurements/conv3_16bit_raw_synth.txt`, `measurements/conv3_16bit_packed_synth.txt`. Not run on the board (the rest of the chain is still 8 bit).

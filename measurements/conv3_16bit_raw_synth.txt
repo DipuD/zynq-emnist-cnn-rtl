@@ -1,0 +1,7 @@
+Conv3 with a 16-bit stream (2 bytes/clk in and out, 2 output channels per clock), RAW (no packing),
+out-of-context synthesis, xc7z020clg400-1 (MicroZed 7Z020), Vivado 2025.2.   File: hw/rtl/layers16/layer3_conv16.v
+Requested multipliers: 2 x 144 (conv) + 2 x 2 (requant) = 292
+Result:  DSPs 220 / 220 (100.00 %)   Slice LUTs 13,768 (25.88 %)   Slice Registers 8,903 (8.37 %)   BRAM 0
+=> Vivado fills all DSPs and builds the remaining ~72 multipliers from LUTs.  The other five layers need ~66 more DSPs
+   (8-bit stream, see all_layers_rtl.txt), so the whole chain cannot be built this way: the DSP wall.
+Simulation: bit exact on 4 golden images, latency 3294 cycles (8-bit version: 6558).

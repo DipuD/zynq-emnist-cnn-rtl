@@ -1,0 +1,7 @@
+Conv3 with a 16-bit stream, PACKED (two MACs per DSP48E1), out-of-context synthesis, xc7z020clg400-1, Vivado 2025.2
+File: hw/rtl/layers16/layer3_conv16p.v      Simulation: bit exact, 4 images x (random stalls / no stalls), latency 3295 cycles
+Result:  DSPs 148 / 220 (67.27 %)   Slice LUTs 9,893 (18.60 %)   Slice Registers 10,481 (9.85 %)   BRAM 0
+Compared with the raw 16-bit version (conv3_16bit_raw_synth.txt): 292 requested -> 220 (100 %, rest built from LUTs, 13,768 LUTs)
+  => packing saves 72+ DSPs and 3,875 LUTs at the same speed (3294 vs 3295 cycles).
+Packing: A = (w_odd << 16) + w_even (25 bit), B = x (uint8), P = x*w_even + (x*w_odd) << 16,
+         lo = P[15:0] signed, hi = P[31:16] + P[15].  Both output channels of a pair share the input byte x.
